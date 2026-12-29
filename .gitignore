@@ -1,0 +1,14 @@
+# WorkBuddy 内部工作区与开发日志（不随仓库发布）
+.workbuddy/
+
+# 本地部署目标地址（服务器地址不随仓库公开）
+.deploy-target
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# 本地临时文件
+*.log
+*.swp

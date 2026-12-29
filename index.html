@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F4EFE5">
+  <meta name="description" content="Guess · 语境记单词：读句意、填单词，按记忆曲线复习。">
+  <title>Guess · 语境记单词</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231C2521'/%3E%3Ctext x='32' y='45' font-family='Georgia,serif' font-size='38' font-style='italic' font-weight='700' text-anchor='middle' fill='%23FFF6E9'%3EG%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <!-- ================= 首页 ================= -->
+  <section class="view active" id="view-home">
+    <header class="topbar">
+      <div class="brand">
+        <span class="logo" aria-hidden="true">G</span>
+        <span class="brand-name">Guess</span>
+        <span class="brand-dot">·</span>
+        <span class="brand-sub">语境记单词</span>
+      </div>
+      <div class="topbar-right">
+        <span class="pill" id="homeStreak">连续达标 0 天</span>
+        <button class="account-btn" id="accountBtn" type="button">登录 / 注册</button>
+      </div>
+    </header>
+
+    <main class="home">
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">Fill in the blank · 语境填空</p>
+          <h1>在句子里，<br>猜出那个词。</h1>
+          <p class="lead">读一句英文，看中文句意，把空格里的单词拼出来。猜对很好，看答案也没关系——每个词都会按记忆曲线安排下一次复习。</p>
+
+          <div class="hero-actions">
+            <button class="btn primary lg" id="btnStart" type="button">
+              <span id="startLabel">开始学习</span>
+              <kbd>Enter</kbd>
+            </button>
+            <span class="hero-meta" id="startMeta">复习 0 · 新词 10</span>
+          </div>
+
+          <div class="level-row">
+            <span class="level-label">词库切换</span>
+            <div class="level-chips" id="levelChips" role="group" aria-label="词库切换">
+              <button class="lv active" type="button" data-level="all">全部</button>
+              <button class="lv" type="button" data-level="A2">A2</button>
+              <button class="lv" type="button" data-level="B1">B1</button>
+              <button class="lv" type="button" data-level="B2">B2</button>
+              <button class="lv" type="button" data-level="C1">C1</button>
+            </div>
+          </div>
+          <div class="level-row theme-row">
+            <span class="level-label">专项词库</span>
+            <div class="level-chips" id="themeChips" role="group" aria-label="专项词库">
+              <button class="lv" type="button" data-level="starter">零基础</button>
+              <button class="lv" type="button" data-level="daily">日常物品</button>
+              <button class="lv" type="button" data-level="cet4">四级</button>
+              <button class="lv" type="button" data-level="cet6">六级</button>
+              <button class="lv" type="button" data-level="life">生活口语</button>
+            </div>
+          </div>
+          <div class="level-row custom-row">
+            <span class="level-label">自定义词库</span>
+            <div class="level-chips" id="customChips" role="group" aria-label="自定义词库"></div>
+            <button class="btn ghost small upload-btn" id="btnUploadBank" type="button">上传词库</button>
+          </div>
+          <p class="bank-summary" id="bankSummary">当前词库：—</p>
+        </div>
+
+        <aside class="today-card">
+          <div class="tc-head">
+            <span>今日进度</span>
+            <span class="tc-date" id="todayDate">—</span>
+          </div>
+          <div class="ring-wrap">
+            <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle class="ring-fg" id="ringFg" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <div class="ring-center">
+              <strong id="todayCards">0</strong>
+              <span id="ringGoal">/ 20 张</span>
+            </div>
+          </div>
+          <div class="tc-stats">
+            <div><b id="statLearned">0</b><span>已学单词</span></div>
+            <div><b id="statMastered">0</b><span>已掌握</span></div>
+            <div><b id="statAcc">—</b><span>首答正确率</span></div>
+          </div>
+          <p class="tc-note" id="tcNote">—</p>
+        </aside>
+      </section>
+
+      <!-- 熟练度：五档星星 -->
+      <section class="prof-panel" aria-labelledby="profTitle">
+        <div class="prof-head">
+          <div class="prof-head-copy">
+            <p class="eyebrow">Proficiency · 熟练度</p>
+            <h2 class="prof-title" id="profTitle">五档熟练度</h2>
+            <p class="prof-sub" id="profSub">—</p>
+          </div>
+          <button class="btn ghost small" id="btnVocab" type="button">查看已学单词</button>
+        </div>
+        <div class="prof-tiers" id="profTiers"></div>
+        <p class="prof-legend">答对升一档：1 / 3 天 = 1★，7 / 14 天 = 2★，30 天 = 3★，60 天 = 4★，120 天 = 5★；答错或看答案降一档，最低回到约 10 分钟后重练。</p>
+      </section>
+
+      <section class="how">
+        <article class="how-item">
+          <span class="how-num">01</span>
+          <h3>读句意</h3>
+          <p>先看空格所在句子的中文翻译，判断这里缺的是什么词。</p>
+        </article>
+        <article class="how-item">
+          <span class="how-num">02</span>
+          <h3>拼单词</h3>
+          <p>根据词性、字母数写出单词。写错或卡住时答案会直接显示，照着正确拼写一遍就能进入下一个词。</p>
+        </article>
+        <article class="how-item">
+          <span class="how-num">03</span>
+          <h3>按节奏复习</h3>
+          <p>一次写对的词隔几天再见；没记住的词稍后就会重新出现。</p>
+        </article>
+      </section>
+
+      <footer class="foot">
+        <span id="bankInfo">词库加载中…</span>
+        <button class="link-btn" id="btnReset" type="button">重置学习记录</button>
+      </footer>
+    </main>
+  </section>
+
+  <!-- ================= 学习页 ================= -->
+  <section class="view" id="view-study">
+    <header class="study-top">
+      <button class="icon-btn" id="btnExit" type="button" aria-label="退出学习，回到首页" title="退出学习">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="m12 19-7-7 7-7"/></svg>
+      </button>
+      <div class="study-progress">
+        <div class="bar"><div class="bar-fill" id="studyBarFill"></div></div>
+        <span class="study-count" id="studyCount">1 / 20</span>
+      </div>
+    </header>
+
+    <main class="card-wrap">
+      <div class="card" id="card">
+        <div class="card-meta">
+          <span class="chip chip-level" id="cardLevel">A2</span>
+          <span class="chip" id="cardType">新词</span>
+          <span class="chip chip-pos" id="cardPos">v.</span>
+        </div>
+
+        <p class="sentence" id="sentence" lang="en"></p>
+        <p class="sentence-zh" id="sentenceZh"></p>
+
+        <div class="hint-row">
+          <span class="starter-hint" id="starterHint" hidden></span>
+          <button class="hint-btn" id="hintBtn" type="button" title="提示：先给首字母，再给词义">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.3 1 2.1h5c0-.8.4-1.6 1-2.1A6 6 0 0 0 12 3Z"/></svg>
+            <span>提示</span>
+            <span class="hint-count" id="hintCount">2</span>
+          </button>
+          <div class="hint-chips" id="hintChips"></div>
+        </div>
+
+        <div class="slots-wrap" id="slotsWrap">
+          <div class="slots" id="slots" aria-hidden="true"></div>
+          <input id="answerInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="输入缺失的单词" placeholder="">
+        </div>
+
+        <div class="feedback" id="feedback" role="status" aria-live="polite"></div>
+
+        <div class="actions split" id="actions">
+          <button class="btn ghost" id="btnReveal" type="button">不会，显示答案</button>
+          <button class="btn primary" id="btnCheck" type="button" disabled>检查 <kbd>Enter</kbd></button>
+          <button class="btn primary" id="btnNext" type="button" hidden>继续 <kbd>Enter</kbd></button>
+          <span class="copy-tip" id="copyTip" hidden>对照上面的答案，把单词完整拼写一遍</span>
+        </div>
+
+        <div class="detail" id="detail" hidden>
+          <div class="detail-head">
+            <div class="detail-main">
+              <div class="detail-word">
+                <span id="detailWord">word</span>
+                <span class="detail-form" id="detailForm" hidden></span>
+              </div>
+              <div class="detail-phon" id="detailPhon"></div>
+            </div>
+            <div class="detail-audio">
+              <button class="audio-btn" id="btnSpeakWord" type="button">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+                单词
+              </button>
+              <button class="audio-btn" id="btnSpeakSentence" type="button">
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+                例句
+              </button>
+            </div>
+          </div>
+          <div class="detail-def">
+            <span class="chip chip-pos" id="detailPos">v.</span>
+            <span id="detailZh"></span>
+          </div>
+          <div class="detail-stars" id="detailStars"></div>
+          <div class="detail-sched">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+            <span id="detailSched"></span>
+          </div>
+        </div>
+      </div>
+
+      <p class="kbd-hint">按 <kbd>Enter</kbd> 检查，输入为空时按 <kbd>Enter</kbd> 看答案 · 答对后会朗读整句例句，读完自动进入下一词（按 <kbd>Enter</kbd> 可跳过）</p>
+    </main>
+  </section>
+
+  <!-- ================= 结算页 ================= -->
+  <section class="view" id="view-done">
+    <main class="done">
+      <div class="done-card">
+        <p class="eyebrow">Session complete</p>
+        <h2 id="doneTitle">这一组完成了</h2>
+        <p class="done-sub" id="doneSub">—</p>
+
+        <div class="done-stats">
+          <div><b id="doneGood">0</b><span>一次写对</span></div>
+          <div><b id="doneNew">0</b><span>新学单词</span></div>
+          <div><b id="doneAgain">0</b><span>看了答案</span></div>
+          <div><b id="doneAcc">0%</b><span>首答正确率</span></div>
+        </div>
+
+        <div class="done-words" id="doneWords"></div>
+
+        <div class="done-actions">
+          <button class="btn ghost" id="btnDoneHome" type="button">回到首页</button>
+          <button class="btn primary" id="btnAgain" type="button">再来一组 <kbd>Enter</kbd></button>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- 账号弹窗 -->
+  <div class="modal-mask" id="authModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <button class="modal-close" type="button" data-action="close" aria-label="关闭">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div id="authBody"></div>
+    </div>
+  </div>
+  <!-- 词汇本 / 熟练度明细弹窗 -->
+  <div class="modal-mask" id="vocabModal" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="vocabTitle">
+      <button class="modal-close" type="button" data-vocab-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div id="vocabBody"></div>
+    </div>
+  </div>
+  <!-- 自定义词库上传弹窗 -->
+  <div class="modal-mask" id="bankModal" hidden>
+    <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="bankTitle">
+      <button class="modal-close" type="button" data-bank-close aria-label="关闭">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+      <div id="bankBody">
+        <p class="modal-eyebrow">自定义词库</p>
+        <h2 class="modal-title" id="bankTitle">上传自己的词库</h2>
+        <p class="modal-sub">按固定格式准备 CSV 文件（可用 Excel 填写后另存为 CSV）。上传后会成为一个独立词库，有自己的进度、熟练度星星、未学完分组和每日 10 个新词额度。</p>
+
+        <div class="fmt-box">
+          <p class="fmt-title">固定表头（第一行）</p>
+          <code class="fmt-code">word,phonetic,pos,zh,sentence,answer,sentenceZh,alts</code>
+          <ul class="fmt-list">
+            <li><b>必填</b>：<code>word</code> 单词或短语、<code>zh</code> 中文释义、<code>sentence</code> 英文例句（用 <code>___</code> 表示空格，只能有一处）、<code>sentenceZh</code> 例句中文翻译</li>
+            <li><b>可选</b>：<code>phonetic</code> 音标、<code>pos</code> 词性、<code>answer</code> 空格里应填的形式（默认同 word）、<code>alts</code> 其他可接受拼写（用 <code>|</code> 分隔）</li>
+            <li>一个词一行；单词可含空格、撇号或连字符（如 hang out、what's up）；例句里不要出现 <code>&lt;</code> 或 <code>&gt;</code></li>
+          </ul>
+        </div>
+
+        <label class="field bank-name-field"><span>词库名称（可选，默认用文件名）</span>
+          <input id="bankNameInput" type="text" maxlength="20" placeholder="例如：我的口语补充词库">
+        </label>
+
+        <div class="bank-actions">
+          <button class="btn ghost small" id="btnTemplate" type="button">下载 CSV 模板</button>
+          <label class="btn primary small file-btn">
+            选择 CSV 文件
+            <input id="bankFile" type="file" accept=".csv,text/csv,.txt,text/plain" hidden>
+          </label>
+        </div>
+        <div class="bank-msg" id="bankMsg" role="status" aria-live="polite"></div>
+
+        <div class="bank-list-wrap">
+          <h3>我的自定义词库</h3>
+          <div id="customBankList"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="data.js"></script>
+  <script src="auth.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
