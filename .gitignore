@@ -4,6 +4,11 @@
 # 本地部署目标地址（服务器地址不随仓库公开）
 .deploy-target
 
+# Android 构建产物（APK 通过 GitHub Releases 发布）
+dist/
+android/build/
+android/.gradle/
+
 # macOS
 .DS_Store
 .AppleDouble

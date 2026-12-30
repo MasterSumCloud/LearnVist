@@ -892,6 +892,22 @@
   }
 
   /* ------------------------------ 发音与整句朗读 ------------------------------ */
+  // Android 原生壳（WebView 没有 Web Speech API）通过 window.GuessNative 调用系统 TextToSpeech：
+  //   GuessNative.speak(text, id) → 读完/出错时回调 window.__guessNativeSpeechDone(id)；GuessNative.stop() 立即停止。
+  var nativeSpeechCb = {};
+  var nativeSpeechSeq = 0;
+  window.__guessNativeSpeechDone = function (id) {
+    var cb = nativeSpeechCb[id];
+    if (cb) { delete nativeSpeechCb[id]; cb(); }
+  };
+  function hasNativeTTS() {
+    return !!(window.GuessNative && typeof window.GuessNative.speak === 'function');
+  }
+  function stopNativeSpeech() {
+    nativeSpeechCb = {};
+    try { if (window.GuessNative && typeof window.GuessNative.stop === 'function') window.GuessNative.stop(); } catch (e) {}
+  }
+
   function stopSpeech() {
     try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch (e) {}
   }
@@ -900,6 +916,7 @@
   function clearAuto() {
     autoToken += 1;
     if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+    if (Object.keys(nativeSpeechCb).length) stopNativeSpeech();
     stopSpeech();
   }
 
@@ -914,7 +931,23 @@
       if (endGuard) { clearTimeout(endGuard); endGuard = null; }
       if (onDone) { try { onDone(); } catch (e) {} }
     }
-    if (!text || !('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+    if (!text) {
+      finish();
+      return;
+    }
+    if (hasNativeTTS()) {
+      var nid = 'n' + (++nativeSpeechSeq);
+      nativeSpeechCb[nid] = finish;
+      var nWords = String(text).trim().split(/\s+/).length;
+      setTimeout(function () { // 兜底：原生层迟迟不回调时也继续流程
+        var cb = nativeSpeechCb[nid];
+        if (cb) { delete nativeSpeechCb[nid]; cb(); }
+      }, 6000 + nWords * 1000);
+      try { window.GuessNative.speak(String(text), nid); }
+      catch (e) { delete nativeSpeechCb[nid]; finish(); }
+      return;
+    }
+    if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
       finish();
       return;
     }

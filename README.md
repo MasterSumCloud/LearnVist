@@ -6,8 +6,9 @@
 - **形态**：纯静态站点（HTML + CSS + 原生 JS），零依赖、零构建，上传 5 个文件即可运行
 - **词库规模**：内置 6093 词（9 个分组），另支持每个账号上传自定义词库
 - **数据存储**：进度全部保存在浏览器 `localStorage`，无服务端数据库
+- **Android 应用**：`android/` 原生 WebView 离线壳，`./android/build-apk.sh` 一键打包 APK（见 [第 10 节](#10-打包-android-apk)）
 
-> 如果你是自动化代理（AI）：只读 [第 9 节「自动部署」](#9-自动部署ai-可执行) 即可完成部署——先读 9.1 的 JSON 规格，再按 9.3 的步骤执行 `./deploy.sh` 与 `./deploy.sh --check`。
+> 如果你是自动化代理（AI）：网页部署只读 [第 9 节「自动部署」](#9-自动部署ai-可执行)（先读 9.1 的 JSON 规格，再按 9.3 的步骤执行）；打包 APK 读 [第 10 节](#10-打包-android-apk)。
 
 ## 界面预览
 
@@ -30,7 +31,8 @@
 7. [自定义词库 CSV 格式](#7-自定义词库-csv-格式)
 8. [二次开发指南](#8-二次开发指南)
 9. [自动部署（AI 可执行）](#9-自动部署ai-可执行)
-10. [已知限制](#10-已知限制)
+10. [打包 Android APK](#10-打包-android-apk)
+11. [已知限制](#11-已知限制)
 
 ---
 
@@ -57,7 +59,7 @@
 不需要安装依赖或构建，直接用任意静态服务器打开根目录即可：
 
 ```bash
-cd /Users/eagle/WorkBuddy/spaces/2026_12_28_21-40-04
+cd <项目根目录>
 python3 -m http.server 8766 --bind 127.0.0.1
 # 浏览器访问 http://127.0.0.1:8766/
 ```
@@ -80,8 +82,15 @@ python3 -m http.server 8766 --bind 127.0.0.1
 ├── deploy.sh           # 自动部署脚本：部署 / --check / --rollback / --help
 ├── deploy/
 │   └── guess.conf      # 线上 nginx 站点配置（同步到 /etc/nginx/conf.d/guess.conf）
+├── android/            # Android 离线壳（原生 WebView + 系统 TTS，无 Gradle 依赖）
+│   ├── AndroidManifest.xml
+│   ├── src/…/MainActivity.java   # 资源拦截、返回键、文件选择、TTS 桥
+│   ├── res/            # 图标、主题、字符串
+│   ├── tools/make-icons.py       # 重新生成启动图标（可选）
+│   └── build-apk.sh    # 一键构建、签名、校验 APK
+├── docs/screenshots/   # README 界面截图（home / study / correct / reveal.png）与 app-icon.png
 ├── README.md           # 本文档
-├── docs/screenshots/   # README 界面截图（home / study / correct / reveal.png）
+├── dist/               # APK 等构建产物（.gitignore，不提交；通过 Releases 分发）
 └── .workbuddy/memory/  # 项目开发日志（不部署）
 ```
 
@@ -550,14 +559,81 @@ echo "EXIT=$?"
 
 ---
 
-## 10. 已知限制
+## 10. 打包 Android APK
+
+`android/` 是一个原生 WebView 壳：把根目录的 5 个网页文件原样打进 APK 的 `assets/www/`，完全离线运行。`android/build-apk.sh` 不依赖 Gradle 或 Android Studio，只用 Android SDK 命令行工具即可一键出包。
+
+### 10.1 壳的能力
+
+- **资源映射**：`https://appassets.androidplatform.net/` 通过 `shouldInterceptRequest` 从 APK 的 `assets/www/` 读取，页面运行在固定的安全 origin 上，`localStorage`（账号、进度、自定义词库）与网页版行为一致；
+- **系统朗读**：`app.js` 检测到 `window.GuessNative` 时改走 Android `TextToSpeech`——`GuessNative.speak(text, id)` 朗读，读完/出错回调 `window.__guessNativeSpeechDone(id)` 后再自动进入下一词；`GuessNative.stop()` 在跳过或切词时立即停止。没有原生桥时仍走浏览器 `speechSynthesis`，网页版不受影响；
+- **文件选择**：实现 `onShowFileChooser`，自定义词库上传 CSV 可直接从手机文件管理器选择文件；
+- **返回键**：弹窗打开 → 关闭弹窗；学习页 / 完成页 → 回到首页；首页再按 → 退出应用；
+- **干净权限**：纯本地运行，不申请任何权限（没有 `INTERNET`）；竖屏锁定；浅色主题、状态栏与页面底色 `#F4EFE5` 一致，启动不闪白屏；
+- **包信息**：applicationId `com.mastersumcloud.learnvist`，应用名 `LearnVist`，minSdk 24（Android 7.0），targetSdk 34（Android 14），versionName `1.0.0`。
+
+### 10.2 构建
+
+依赖：
+
+| 工具 | 版本 / 位置 | 说明 |
+| --- | --- | --- |
+| JDK | 17（`javac`） | 脚本会尝试 `/usr/libexec/java_home -v 17` 或读取 `JAVA_HOME` |
+| Android SDK | `platforms;android-34`、`build-tools;34.0.0` | `ANDROID_HOME`（默认找 `~/Library/Android/sdk` 或 `~/Android/Sdk`）；缺组件可用 `sdkmanager "platforms;android-34" "build-tools;34.0.0"` 安装 |
+| python3 | 任意 3.x | 组装 APK：加入 `classes.dex`，保证 `resources.arsc` 不压缩存储 |
+
+```bash
+export ANDROID_HOME="$HOME/Library/Android/sdk"   # 按需
+./android/build-apk.sh
+# 成功标志（最后一行）：BUILD_OK dist/LearnVist-v1.0.0.apk
+```
+
+脚本流程：复制 5 个网页文件到 `android/build/assets/www/` → `aapt2 compile` / `aapt2 link`（资源 + Manifest + assets）→ `javac --release 8` → `d8` 生成 `classes.dex` → Python 组装 APK（`resources.arsc` 与 `classes.dex` 不压缩）→ `zipalign -p 4` → `apksigner sign`（v2 + v3）→ `apksigner verify`、`aapt2 dump badging` 自检。
+
+### 10.3 签名密钥
+
+- 默认读取 `~/.android-keys/learnvist-release.jks` 与 `~/.android-keys/learnvist-release.pass`（**不入库**）：别名 `learnvist`，密码文件为两行相同密码（第 1 行 keystore 密码、第 2 行 key 密码）；
+- 可用 `KEYSTORE=... KEYSTORE_PASS_FILE=... KEY_ALIAS=... ./android/build-apk.sh` 覆盖；`UNSIGNED=1 ./android/build-apk.sh` 只构建未签名包；
+- `DEBUG=1 ./android/build-apk.sh` 构建调试包 `dist/LearnVist-v<版本>-debug.apk`（`application-debuggable`，仅 debuggable 构建才开启 WebView 远程调试），用于 `adb` + DevTools 协议做端到端验证；不用于分发；
+- 升级安装必须使用同一签名密钥，请妥善备份 `~/.android-keys/`；丢失后只能卸载重装（应用内进度会一起清空）；
+- 2026-12-30 构建的 v1.0.0 证书 SHA-256：`47:14:04:7A:26:A0:04:32:4B:19:38:72:FE:3F:B5:93:07:25:9D:91:A8:ED:7A:5E:77:0D:83:05:4D:B2:61:22`。
+
+### 10.4 修改版本与发布
+
+- 版本号在 `android/AndroidManifest.xml` 的 `android:versionCode` / `android:versionName` 修改，APK 文件名自动跟随 versionName；
+- 只改网页功能时，重新运行 `./android/build-apk.sh` 即可，无需改 Android 代码；
+- 网页端的 `./deploy.sh` 只发布 5 个网页文件，不会动 APK；
+- 发布到 GitHub Releases（手机可直接下载安装）：
+  ```bash
+  ~/.local/bin/gh release create v1.0.0 dist/LearnVist-v1.0.0.apk \
+    --title "LearnVist v1.0.0 (Android APK)" --notes "首个 Android 安装包"
+  ```
+
+### 10.5 已验证 / 注意事项
+
+**已验证**
+
+- 构建与签名：`apksigner verify`（v2 + v3）通过；`zipalign -c -p 4` 通过；`aapt2 dump badging`：包名 `com.mastersumcloud.learnvist`、versionName `1.0.0`、minSdk 24、targetSdk 34、应用名 `LearnVist`、无 `uses-permission`（无 INTERNET 权限）；`resources.arsc` 与 `classes.dex` 均未压缩存储；APK 内 `assets/www/` 5 个文件与仓库逐字节一致；
+- 逻辑测试：`GuessNative` 朗读桥新增 20 项 jsdom 集成测试（原生朗读、跳过停止、异常兜底、旧回调忽略）与原有 605 项网页测试全部通过；
+- Android 14（API 34）ATD x86_64 模拟器端到端实测（debug 包 + WebView DevTools 协议，36 项断言全过）：安装启动后页面从 `https://appassets.androidplatform.net/index.html` 加载（词库 6093、CSS 底色、视口 393×802 无横向溢出）；开始学习 → 答对 → 详情/星级/进度写入；原生 TTS 不可用时自动回调并进入下一词；硬件返回键：学习页 → 首页（保留未完成分组）、弹窗 → 关闭、首页 → 退出应用；`location.reload()` 后 `localStorage` 进度保留且「继续上次学习」；真实触摸上传弹窗可拉起系统文件选择器（ChooserActivity），取消后正常回到应用；
+- 调试包不用于分发：正式包不含 `application-debuggable`。
+
+**注意事项**
+
+- 语音：依赖设备自带的英文 TTS 引擎（多数手机已内置）。ATD 模拟器镜像没有 TTS 引擎，实测了「引擎不可用 → 立即回调跳过朗读 → 自动进入下一词」的兜底；有英文语音包的真机上会正常朗读单词与例句（未在真机实测音频输出）；
+- 数据：进度、账号、自定义词库仍在 WebView 私有目录的 `localStorage` 中，卸载应用或清除应用数据会丢失，不会与浏览器版/其他设备同步；
+- 图标重做：`python3 android/tools/make-icons.py`（需 Pillow，会同时更新 `docs/screenshots/app-icon.png`）。
+
+---
+
+## 11. 已知限制
 
 - **无服务端同步**：账号、进度、自定义词库都只存在当前浏览器的 `localStorage` 里；换设备、换浏览器、清除站点数据后不可恢复，也无法由服务器找回。
 - **账号非真实鉴权**：密码哈希存于本地，仅用于防止误切换，不能防住能访问浏览器存储的人；请勿复用重要密码。
 - **自定义词库有容量上限**：单库 2000 词、单账号 20 库、文件 3 MB；`localStorage` 写满时保存会失败并提示清理旧词库。
 - **语音依赖浏览器**：`speechSynthesis` 的可用声音与质量因系统/浏览器而异；没有语音包时朗读会直接跳过，自动跳转仍正常。
 - **无域名 / 无 HTTPS**：目前通过服务器 IP 以 HTTP 访问；若后续绑定域名，可在 `deploy/guess.conf` 增加 `server_name` 并同步更新 `.deploy-target`。
-- **无构建与测试目录**：项目没有打包步骤；修改后请按 8.1 自检，并在浏览器里实际走一遍作答流程再部署。
+- **网页端无构建步骤**：网页仍是 5 个静态文件，改完按 8.1 自检并实际走一遍作答流程再部署；Android 端用 `./android/build-apk.sh` 重新打包（见第 10 节）。
 
 ---
 
