@@ -1,4 +1,4 @@
-# Guess · 语境记单词
+# LearnVist · 语境记单词
 
 一个「看句意、填单词」的英语词汇网页应用：读英文例句和中文翻译，把空格里的单词拼出来；每个词按记忆曲线安排下一次复习，并用 1–5 星展示熟练度。
 
@@ -570,7 +570,7 @@ echo "EXIT=$?"
 - **文件选择**：实现 `onShowFileChooser`，自定义词库上传 CSV 可直接从手机文件管理器选择文件；
 - **返回键**：弹窗打开 → 关闭弹窗；学习页 / 完成页 → 回到首页；首页再按 → 退出应用；
 - **干净权限**：纯本地运行，不申请任何权限（没有 `INTERNET`）；竖屏锁定；浅色主题、状态栏与页面底色 `#F4EFE5` 一致，启动不闪白屏；
-- **包信息**：applicationId `com.mastersumcloud.learnvist`，应用名 `LearnVist`，minSdk 24（Android 7.0），targetSdk 34（Android 14），versionName `1.0.0`。
+- **包信息**：applicationId `com.mastersumcloud.learnvist`，应用名 `LearnVist`，minSdk 24（Android 7.0），targetSdk 34（Android 14），versionName `1.0.1`。
 
 ### 10.2 构建
 
@@ -585,7 +585,7 @@ echo "EXIT=$?"
 ```bash
 export ANDROID_HOME="$HOME/Library/Android/sdk"   # 按需
 ./android/build-apk.sh
-# 成功标志（最后一行）：BUILD_OK dist/LearnVist-v1.0.0.apk
+# 成功标志（最后一行）：BUILD_OK dist/LearnVist-v1.0.1.apk
 ```
 
 脚本流程：复制 5 个网页文件到 `android/build/assets/www/` → `aapt2 compile` / `aapt2 link`（资源 + Manifest + assets）→ `javac --release 8` → `d8` 生成 `classes.dex` → Python 组装 APK（`resources.arsc` 与 `classes.dex` 不压缩）→ `zipalign -p 4` → `apksigner sign`（v2 + v3）→ `apksigner verify`、`aapt2 dump badging` 自检。
@@ -605,15 +605,15 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"   # 按需
 - 网页端的 `./deploy.sh` 只发布 5 个网页文件，不会动 APK；
 - 发布到 GitHub Releases（手机可直接下载安装）：
   ```bash
-  ~/.local/bin/gh release create v1.0.0 dist/LearnVist-v1.0.0.apk \
-    --title "LearnVist v1.0.0 (Android APK)" --notes "首个 Android 安装包"
+  ~/.local/bin/gh release create v1.0.1 dist/LearnVist-v1.0.1.apk \
+    --title "LearnVist v1.0.1 (Android APK)" --notes "…更新说明…"
   ```
 
 ### 10.5 已验证 / 注意事项
 
 **已验证**
 
-- 构建与签名：`apksigner verify`（v2 + v3）通过；`zipalign -c -p 4` 通过；`aapt2 dump badging`：包名 `com.mastersumcloud.learnvist`、versionName `1.0.0`、minSdk 24、targetSdk 34、应用名 `LearnVist`、无 `uses-permission`（无 INTERNET 权限）；`resources.arsc` 与 `classes.dex` 均未压缩存储；APK 内 `assets/www/` 5 个文件与仓库逐字节一致；
+- 构建与签名：`apksigner verify`（v2 + v3）通过；`zipalign -c -p 4` 通过；`aapt2 dump badging`：包名 `com.mastersumcloud.learnvist`、versionName `1.0.1`、minSdk 24、targetSdk 34、应用名 `LearnVist`、无 `uses-permission`（无 INTERNET 权限）；`resources.arsc` 与 `classes.dex` 均未压缩存储；APK 内 `assets/www/` 5 个文件与仓库逐字节一致；
 - 逻辑测试：`GuessNative` 朗读桥新增 20 项 jsdom 集成测试（原生朗读、跳过停止、异常兜底、旧回调忽略）与原有 605 项网页测试全部通过；
 - Android 14（API 34）ATD x86_64 模拟器端到端实测（debug 包 + WebView DevTools 协议，36 项断言全过）：安装启动后页面从 `https://appassets.androidplatform.net/index.html` 加载（词库 6093、CSS 底色、视口 393×802 无横向溢出）；开始学习 → 答对 → 详情/星级/进度写入；原生 TTS 不可用时自动回调并进入下一词；硬件返回键：学习页 → 首页（保留未完成分组）、弹窗 → 关闭、首页 → 退出应用；`location.reload()` 后 `localStorage` 进度保留且「继续上次学习」；真实触摸上传弹窗可拉起系统文件选择器（ChooserActivity），取消后正常回到应用；
 - 调试包不用于分发：正式包不含 `application-debuggable`。
@@ -637,4 +637,4 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"   # 按需
 
 ---
 
-*文档最后更新：2026-12-29（对应词库总量 6093 词，功能：多词库 / 五档熟练度 / 多账号 / 自定义词库 / 自动部署）。*
+*文档最后更新：2026-12-30（对应词库总量 6093 词，功能：多词库 / 五档熟练度 / 多账号 / 自定义词库 / 自动部署）。*

@@ -307,6 +307,10 @@
   var hintStep = 0;
   var hintUsed = false;
   var lockUntil = 0;       // 防止一次 Enter 连跳两屏
+  var judging = false;     // 答错后的 2 秒判错展示中：逐字母标色，随后自动清空
+  var wrongMark = null;    // 当前输入逐字母对错：'ok'（淡绿）| 'bad'（淡红）
+  var wrongTimer = null;   // 判错展示 → 自动清空的延时器
+  var WRONG_MARK_MS = 2000; // 答错后标色保留时长（毫秒）
   var autoTimer = null;    // 答对后朗读例句，读完自动进入下一词的定时器
   var autoToken = 0;       // 朗读/自动跳转的“代次”，用来作废旧回调
 
@@ -469,17 +473,18 @@
     var ans = String(card.answer).toLowerCase();
     var maxLetters = norm(ans).length;
     var typed = norm(el.input.value).slice(0, maxLetters);
-    var editable = phase === 'typing' || phase === 'copy';
+    var editable = (phase === 'typing' && !judging) || phase === 'copy';
     var li = 0, html = '';
     for (var i = 0; i < ans.length; i++) {
       var ch = ans.charAt(i);
       if (ch >= 'a' && ch <= 'z') {
         var shown = typed.charAt(li) || '';
         var cls = 'slot';
-        if (!shown && phase === 'typing') {
+        if (!shown && phase === 'typing' && !judging) {
           if (hintStep >= 1 && li === 0) { shown = ch; cls += ' ghost'; }
           else if (card.theme === 'starter' && hintStep >= 2 && li === maxLetters - 1) { shown = ch; cls += ' ghost'; }
         }
+        if (shown && judging && wrongMark) cls += wrongMark[li] === 'ok' ? ' ok' : ' bad';
         if (editable && li === typed.length) cls += ' active';
         html += '<span class="' + cls + '">' + esc(shown) + '</span>';
         li++;
@@ -499,8 +504,32 @@
     el.studyCount.textContent = Math.min(done + 1, total) + ' / ' + total;
   }
 
+  // 手机模式（触屏/窄屏）：软键盘会遮住下半屏，答错后主动收起并让它留在底部，不自动再弹出
+  function isMobileMode() {
+    try {
+      if (window.matchMedia) {
+        if (window.matchMedia('(pointer: coarse)').matches) return true;
+        if (window.matchMedia('(max-width: 600px)').matches) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
+
+  function blurInput() {
+    try { el.input.blur(); } catch (e) {}
+  }
+
+  // 手机端答错清空后重新唤起软键盘，方便直接照着拼；先 blur 再 focus，避免“已聚焦但键盘没弹”
+  function reopenInputOnMobile() {
+    if (!isMobileMode()) { focusInput(); return; }
+    blurInput();
+    setTimeout(function () {
+      if (state === 'study' && (phase === 'copy' || phase === 'typing') && !judging) focusInput();
+    }, 60);
+  }
+
   function focusInput() {
-    if ((phase !== 'typing' && phase !== 'copy') || state !== 'study') return;
+    if ((phase !== 'typing' && phase !== 'copy') || state !== 'study' || judging) return;
     try { el.input.focus({ preventScroll: true }); } catch (e) { try { el.input.focus(); } catch (e2) {} }
   }
 
@@ -508,6 +537,7 @@
     if (mode === 'typing') {
       el.actions.className = 'actions split';
       el.btnReveal.hidden = false;
+      el.btnReveal.disabled = false;
       el.btnCheck.hidden = false;
       el.btnNext.hidden = true;
       el.copyTip.hidden = true;
@@ -540,6 +570,7 @@
     }
     phase = 'typing';
     attempts = 0; hintStep = 0; hintUsed = false; lockUntil = 0;
+    judging = false; wrongMark = null;
 
     el.cardLevel.textContent = card.theme ? bankLabel(card.theme) : card.level;
     el.cardType.textContent = item.free ? '自由复习' : (item.isNew ? '新词' : '复习');
@@ -640,7 +671,7 @@
 
   /* ------------------------------ 作答 ------------------------------ */
   function onInput() {
-    if (!card || (phase !== 'typing' && phase !== 'copy')) return;
+    if (!card || (phase !== 'typing' && phase !== 'copy') || judging) return;
     var raw = el.input.value;
     var clean = raw.toLowerCase().replace(/[^a-z]/g, '');
     var max = norm(card.answer).length;
@@ -672,9 +703,9 @@
     return false;
   }
 
-  // typing 阶段提交：拼对直接通过；拼错立刻显示答案，进入“照着拼一遍”阶段
+  // typing 阶段提交：拼对直接通过；拼错先逐字母标对错 2 秒，再自动清空并进入“照着拼一遍”阶段
   function submitTyping() {
-    if (state !== 'study' || phase !== 'typing' || !card) return;
+    if (state !== 'study' || phase !== 'typing' || !card || judging) return;
     if (Date.now() < lockUntil) return;
     var guess = norm(el.input.value);
     if (!guess) return;
@@ -682,15 +713,61 @@
       finishCard((!hintUsed && attempts === 0) ? 'good' : 'hard');
     } else {
       attempts += 1;
-      startCopy('wrong');
+      markWrong(guess);
     }
   }
 
   // “不会，显示答案”
   function revealByUser() {
-    if (state !== 'study' || phase !== 'typing' || !card) return;
+    if (state !== 'study' || phase !== 'typing' || !card || judging) return;
     if (Date.now() < lockUntil) return;
     startCopy('reveal');
+  }
+
+  // 答错时的反馈：立即把每个已输入字母标成淡绿（对）/ 淡红（错），2 秒后自动清空输入框。
+  // typing 阶段清空后进入 copy 阶段（显示答案、照着拼一遍）；copy 阶段清空后留在原地重拼。
+  function markWrong(guess) {
+    var ans = norm(card.answer);
+    var marks = [];
+    for (var i = 0; i < guess.length; i++) {
+      marks[i] = guess.charAt(i) === ans.charAt(i) ? 'ok' : 'bad';
+    }
+    wrongMark = marks;
+    judging = true;
+    el.input.readOnly = true;
+    // 手机上答错立即收起软键盘（键盘收回底部），避免挡住下方内容；电脑端保持输入框焦点
+    if (isMobileMode()) blurInput();
+    el.btnReveal.disabled = true;
+    el.btnCheck.disabled = true;
+    renderSlots();
+    el.slotsWrap.classList.remove('shake');
+    void el.slotsWrap.offsetWidth;
+    el.slotsWrap.classList.add('shake');
+    // 标色停留期间不在输入框下方显示文字提示，只看字母颜色
+    el.feedback.className = 'feedback';
+    el.feedback.textContent = '';
+    if (wrongTimer) clearTimeout(wrongTimer);
+    var wasTyping = phase === 'typing';
+    wrongTimer = setTimeout(function () {
+      wrongTimer = null;
+      judging = false;
+      wrongMark = null;
+      el.btnReveal.disabled = false;
+      if (state !== 'study' || !card) return;
+      if (wasTyping) {
+        if (phase !== 'typing') return;
+        startCopy('wrong');
+      } else if (phase === 'copy') {
+        el.input.value = '';
+        el.input.readOnly = false;
+        el.slotsWrap.classList.remove('shake');
+        renderSlots();
+        el.feedback.className = 'feedback info';
+        el.feedback.textContent = '对照上面的答案，把单词完整拼写出来。';
+        // 清空后重新弹出键盘，用户可以直接重输
+        reopenInputOnMobile();
+      }
+    }, WRONG_MARK_MS);
   }
 
   // 显示答案，并进入 copy 阶段：必须把单词正确拼写一遍才能继续
@@ -716,20 +793,22 @@
     el.btnHint.disabled = true;
     setActions('copy');
     saveStore();
-    focusInput();
+    // 答错清空后（含手机端）重新弹出键盘，直接照拼；点“显示答案”进入时手机端不自动弹，先看答案
+    if (reason === 'wrong') reopenInputOnMobile();
+    else if (!isMobileMode()) focusInput();
     manualSpeak(card.word);
   }
 
   // copy 阶段：检查是否照着答案拼对
   function evaluateCopy(fromEnter) {
-    if (state !== 'study' || phase !== 'copy' || !card) return;
+    if (state !== 'study' || phase !== 'copy' || !card || judging) return;
     var guess = norm(el.input.value);
     if (!guess) {
       if (fromEnter) nudgeCopy('先把这个单词完整拼写出来。');
       return;
     }
     if (guess === norm(card.answer)) { copySuccess(); return; }
-    nudgeCopy('还不对，对照上面的答案改一改。');
+    markWrong(guess);
   }
 
   function nudgeCopy(msg) {
@@ -876,7 +955,7 @@
 
   /* ------------------------------ 提示 ------------------------------ */
   function onHint() {
-    if (state !== 'study' || phase !== 'typing' || !card || hintStep >= 2) return;
+    if (state !== 'study' || phase !== 'typing' || !card || hintStep >= 2 || judging) return;
     hintStep += 1;
     hintUsed = true;
     var chip = document.createElement('span');
@@ -916,6 +995,9 @@
   function clearAuto() {
     autoToken += 1;
     if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; }
+    if (wrongTimer) { clearTimeout(wrongTimer); wrongTimer = null; }
+    judging = false;
+    wrongMark = null;
     if (Object.keys(nativeSpeechCb).length) stopNativeSpeech();
     stopSpeech();
   }

@@ -1,5 +1,5 @@
 /* =========================================================
-   Guess · 语境记单词 — 样式
+   LearnVist · 语境记单词 — 样式
    ========================================================= */
 :root {
   --bg: #F4EFE5;
@@ -127,20 +127,12 @@ kbd {
 .logo {
   width: 38px;
   height: 38px;
-  border-radius: 12px;
-  background: var(--ink);
-  color: #FFF6E9;
-  display: grid;
-  place-items: center;
-  font-family: var(--font-display);
-  font-style: italic;
-  font-weight: 700;
-  font-size: 22px;
-  line-height: 1;
+  border-radius: 9px;
   flex: none;
-  padding-bottom: 2px;
+  overflow: hidden;
   box-shadow: 0 8px 18px -10px rgba(28, 37, 33, 0.8);
 }
+.logo svg { display: block; width: 100%; height: 100%; }
 .brand-name {
   font-family: var(--font-display);
   font-size: 23px;
@@ -641,6 +633,19 @@ kbd {
   transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
 }
 .slot.ghost { color: var(--accent); opacity: 0.6; }
+/* 答错后的逐字母标注：对的字母淡绿，错的字母淡红 */
+.slot.ok {
+  color: #3F9E70;
+  border-bottom-color: #7CC9A0;
+  background: rgba(104, 194, 146, 0.2);
+}
+.slot.bad {
+  color: #D2604F;
+  border-bottom-color: #E9A091;
+  background: rgba(232, 130, 112, 0.2);
+}
+.slots-wrap .slot.ok::after,
+.slots-wrap .slot.bad::after { display: none; }
 .slot.active { border-color: var(--ink); background: rgba(28, 37, 33, 0.045); }
 .slot.active::after {
   content: "";
