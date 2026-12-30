@@ -53,9 +53,6 @@
     d = d || new Date();
     return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
   }
-  function isFinePointer() {
-    try { return window.matchMedia('(pointer: fine)').matches; } catch (e) { return true; }
-  }
   function repeatChar(ch, n) { var out = ''; for (var i = 0; i < n; i++) out += ch; return out; }
   function starsForBox(box) {
     box = box || 0;
@@ -304,8 +301,6 @@
   var item = null;         // 当前队列项
   var phase = 'typing';    // typing | correct | revealed
   var attempts = 0;
-  var hintStep = 0;
-  var hintUsed = false;
   var lockUntil = 0;       // 防止一次 Enter 连跳两屏
   var judging = false;     // 答错后的 2 秒判错展示中：逐字母标色，随后自动清空
   var wrongMark = null;    // 当前输入逐字母对错：'ok'（淡绿）| 'bad'（淡红）
@@ -480,10 +475,6 @@
       if (ch >= 'a' && ch <= 'z') {
         var shown = typed.charAt(li) || '';
         var cls = 'slot';
-        if (!shown && phase === 'typing' && !judging) {
-          if (hintStep >= 1 && li === 0) { shown = ch; cls += ' ghost'; }
-          else if (card.theme === 'starter' && hintStep >= 2 && li === maxLetters - 1) { shown = ch; cls += ' ghost'; }
-        }
         if (shown && judging && wrongMark) cls += wrongMark[li] === 'ok' ? ' ok' : ' bad';
         if (editable && li === typed.length) cls += ' active';
         html += '<span class="' + cls + '">' + esc(shown) + '</span>';
@@ -569,7 +560,7 @@
       s.idx += 1; saveStore(); loadCard(); return;
     }
     phase = 'typing';
-    attempts = 0; hintStep = 0; hintUsed = false; lockUntil = 0;
+    attempts = 0; lockUntil = 0;
     judging = false; wrongMark = null;
 
     el.cardLevel.textContent = card.theme ? bankLabel(card.theme) : card.level;
@@ -579,14 +570,8 @@
 
     renderSentence('blank');
     el.sentenceZh.innerHTML = '<span class="zh-mark" aria-hidden="true">译</span><span>' + esc(card.sentenceZh) + '</span>';
-
-    // 零基础词库：一开始就标出中文意思；提示改为“首字母 + 尾字母”
-    var isStarter = card.theme === 'starter';
-    if (el.starterHint) {
-      el.starterHint.hidden = !isStarter;
-      el.starterHint.innerHTML = isStarter ? '中文意思 <b>' + esc(card.zh) + '</b>' : '';
-    }
-    el.btnHint.title = isStarter ? '提示：先给首字母，再给尾字母' : '提示：先给首字母，再给词义';
+    // 单词中文意思默认展示，行首用词性标注（prep. / v. / n. 等，与上方标签同源）
+    el.wordZh.innerHTML = '<span class="word-zh-label">' + esc(card.pos) + '</span><span class="word-zh-text">' + esc(card.zh) + '</span>';
 
     el.slotsWrap.className = 'slots-wrap' + (norm(card.answer).length >= 12 ? ' long' : '');
     el.input.value = '';
@@ -595,9 +580,6 @@
     el.feedback.className = 'feedback';
     el.feedback.textContent = '';
     el.detail.hidden = true;
-    el.hintChips.innerHTML = '';
-    el.btnHint.disabled = false;
-    el.hintCount.textContent = '2';
 
     setActions('typing');
     renderSlots();
@@ -626,7 +608,7 @@
       else p.box = Math.min(MAX_BOX, (p.box || 0) + 1); // 答对升一档，最高 120 天
     } else if (result === 'hard') {
       p.hard = (p.hard || 0) + 1;
-      p.box = Math.max(1, p.box || 0);                 // 用过提示：不升级也不降档
+      p.box = Math.max(1, p.box || 0);                 // hard：不升级也不降档
     } else {
       p.again = (p.again || 0) + 1;
       p.box = Math.max(0, (p.box || 0) - 1);           // 答错/看答案：降一档，最低 0 档
@@ -645,7 +627,7 @@
 
     s.results.push({
       id: it.id, isNew: !!it.isNew, free: !!it.free,
-      result: result, hint: hintUsed, attempts: attempts
+      result: result, hint: false, attempts: attempts
     });
 
     if (result === 'again') {
@@ -710,7 +692,7 @@
     var guess = norm(el.input.value);
     if (!guess) return;
     if (answerIsCorrect(guess)) {
-      finishCard((!hintUsed && attempts === 0) ? 'good' : 'hard');
+      finishCard(attempts === 0 ? 'good' : 'hard');
     } else {
       attempts += 1;
       markWrong(guess);
@@ -790,7 +772,6 @@
     el.feedback.textContent = reason === 'wrong'
       ? '拼写不对，答案已经显示出来了。照上面的拼写打一遍，就能进入下一词。'
       : '答案已经显示出来了。把单词正确拼写一遍，就会进入下一词。';
-    el.btnHint.disabled = true;
     setActions('copy');
     saveStore();
     // 答错清空后（含手机端）重新弹出键盘，直接照拼；点“显示答案”进入时手机端不自动弹，先看答案
@@ -838,7 +819,7 @@
     readSentenceThenAdvance();
   }
 
-  // typing 阶段一次拼对（或仅用过提示）
+  // typing 阶段拼对
   function finishCard(result) {
     if (!card || !item) return;
     clearAuto();
@@ -859,9 +840,8 @@
     el.feedback.className = 'feedback good';
     el.feedback.textContent = result === 'good'
       ? '一次写对，漂亮。正在朗读例句，读完自动进入下一词。'
-      : '答对了。用过提示的词会安排得更早复习，正在朗读例句…';
+      : '答对了。正在朗读例句，读完自动进入下一词。';
 
-    el.btnHint.disabled = true;
     setActions('answered');
     saveStore();
     readSentenceThenAdvance();
@@ -951,23 +931,6 @@
     el.btnAgain.hidden = !(more || learnedCount(currentBank()) > 0);
 
     showView('done');
-  }
-
-  /* ------------------------------ 提示 ------------------------------ */
-  function onHint() {
-    if (state !== 'study' || phase !== 'typing' || !card || hintStep >= 2 || judging) return;
-    hintStep += 1;
-    hintUsed = true;
-    var chip = document.createElement('span');
-    chip.className = 'hint-chip';
-    if (hintStep === 1) chip.textContent = '首字母 · ' + String(card.answer).charAt(0).toUpperCase();
-    else if (card.theme === 'starter') chip.textContent = '尾字母 · ' + String(card.answer).charAt(card.answer.length - 1).toUpperCase();
-    else chip.textContent = '词义 · ' + card.zh;
-    el.hintChips.appendChild(chip);
-    el.hintCount.textContent = String(2 - hintStep);
-    el.btnHint.disabled = hintStep >= 2;
-    renderSlots();
-    if (isFinePointer()) focusInput();
   }
 
   /* ------------------------------ 发音与整句朗读 ------------------------------ */
@@ -1986,7 +1949,6 @@
       btnStart: $('#btnStart'),
       levelChips: $('#levelChips'),
       themeChips: $('#themeChips'),
-      starterHint: $('#starterHint'),
       customChips: $('#customChips'),
       btnUploadBank: $('#btnUploadBank'),
       bankSummary: $('#bankSummary'),
@@ -2017,9 +1979,7 @@
       cardPos: $('#cardPos'),
       sentence: $('#sentence'),
       sentenceZh: $('#sentenceZh'),
-      btnHint: $('#hintBtn'),
-      hintCount: $('#hintCount'),
-      hintChips: $('#hintChips'),
+      wordZh: $('#wordZh'),
       slotsWrap: $('#slotsWrap'),
       slots: $('#slots'),
       input: $('#answerInput'),
@@ -2096,7 +2056,6 @@
     if (el.bankFile) el.bankFile.addEventListener('change', onBankFileChange);
 
     el.btnExit.addEventListener('click', function () { saveStore(); goHome(); });
-    el.btnHint.addEventListener('click', onHint);
     el.btnReveal.addEventListener('click', revealByUser);
     el.btnCheck.addEventListener('click', submitTyping);
     el.btnNext.addEventListener('click', nextCard);

@@ -40,10 +40,9 @@
 
 | 模块 | 说明 |
 | --- | --- |
-| 语境填空 | 显示英文例句（空格为 `___`）、整句中文翻译、词性、字母格；输入答案后校验 |
+| 语境填空 | 顶部显示类型标签（词库 / 新词或复习 / 词性），其下为英文例句（空格为 `___`）、整句中文翻译与带词性标注的单词中文意思（默认展示）、字母格；输入答案后校验 |
 | 答错/看答案 | 立即显示答案并降档，进入「照抄拼写」模式：必须把单词正确拼一遍才能继续 |
 | 答对 | 展示详情（音标、词义、下次复习时间、星级），朗读完整例句，读完后自动进入下一词（Enter 可跳过朗读） |
-| 提示 | 每张卡最多 2 次：第 1 次给首字母；第 2 次普通词库给词义，零基础词库给尾字母。用过提示不升档 |
 | 记忆曲线 | 8 个记忆盒（0–7），复习间隔 0/1/3/7/14/30/60/120 天；答对升一盒、答错降一盒 |
 | 五档星级 | 1★=1/3 天，2★=7/14 天，3★=30 天，4★=60 天，5★=120 天；首页面板按五档汇总，词汇本按熟练度从高到低列出当前词库已学单词 |
 | 多词库 | 分级（全部/A2/B1/B2/C1）、专项（零基础/日常物品/四级/六级/生活口语）、自定义词库；每库独立新词额度与未完成分组 |
@@ -102,10 +101,9 @@ python3 -m http.server 8766 --bind 127.0.0.1
 
 ### 4.1 一张卡片的流程
 
-1. **出题**：显示例句（空格替换为字母格）、中文翻译、词性；零基础词库还会在卡片上方直接显示中文意思。
+1. **出题**：卡片顶部是单词类型标签（词库 / 新词或复习 / 词性），其下是例句（空格替换为字母格）；例句下方依次是整句中文翻译与单词中文意思（行首用词性标注，所有词库都默认展示，无提示按钮）。
 2. **输入**（`typing`）：
-   - 输对了且未用提示 → 结果 `good`（升一档）；
-   - 用过提示后答对 → 结果 `hard`（不升不降）；
+   - 一次写对 → 结果 `good`（升一档）；
    - 输错、或点「显示答案」/空输入回车 → 结果 `again`（降一档），立即进入 `copy` 阶段并显示答案。
 3. **照抄**（`copy`）：答案会显示出来，必须把单词正确拼一遍；拼对才进入下一步，拼错只提示。
 4. **答对/照抄成功**（`correct`）：展示单词详情，朗读填入答案后的完整例句，读完约 0.42 秒后自动进入下一词。
@@ -129,8 +127,8 @@ python3 -m http.server 8766 --bind 127.0.0.1
 
 结果对记忆盒的影响（`applyResult()`）：
 
-- `good`（一次写对、没用提示）：`box = min(7, box + 1)`；
-- `hard`（用过提示后写对）：`box = max(1, box)`，**不升不降**；
+- `good`（一次写对）：`box = min(7, box + 1)`；
+- `hard`（兼容旧记录的非一次写对结果）：`box = max(1, box)`，**不升不降**；
 - `again`（拼错 / 看答案）：`box = max(0, box - 1)`；`box` 为 0 时 10 分钟后到期，否则按新盒间隔到期；
 - 自由复习（`free`）模式下答对只保证 `box ≥ 1`，不会额外升级。
 
@@ -152,7 +150,7 @@ python3 -m http.server 8766 --bind 127.0.0.1
 - 输入框为空时按 `Enter` 等于「显示答案」；
 - 中文输入法选词时的 `Enter` 不会误提交（判断 `isComposing`）；
 - `Esc`：关闭账号、词汇本、上传词库弹窗；
-- 提示按钮 2 次用完后禁用；朗读按钮随时可手动点（答对后的朗读阶段再点会重听并继续自动跳转）。
+- 朗读按钮随时可手动点（答对后的朗读阶段再点会重听并继续自动跳转）。
 
 ---
 
@@ -164,7 +162,7 @@ python3 -m http.server 8766 --bind 127.0.0.1
 | --- | --- | --- | --- | --- |
 | `all` | 全部 | 450 | 仅 `level`，无 `theme` | 四档分级词的合集，新词按 A2→B1→B2→C1 出题 |
 | `A2` / `B1` / `B2` / `C1` | 分级 | 110 / 120 / 120 / 100 | 同上 | 与「全部」共享进度 |
-| `starter` | 零基础 | 100 | `theme:"starter"`, `level:"A1"` | 极短例句（≤6 词），开局直接标中文，提示为首字母→尾字母 |
+| `starter` | 零基础 | 100 | `theme:"starter"`, `level:"A1"` | 极短例句（≤6 词），适合完全零基础 |
 | `daily` | 日常物品 | 214 | `theme:"daily"` | 家电、家具、厨房餐具、卫浴清洁、蔬果、食物饮品、衣物配饰、文具、工具杂物 |
 | `cet4` | 四级 | 3472 | `theme:"cet4"`, `level:"CET4"` | 大学英语四级词汇 |
 | `cet6` | 六级 | 1206 | `theme:"cet6"`, `level:"CET6"` | 大学英语六级词汇（与四级及他库去重后的新增词） |
@@ -185,7 +183,7 @@ python3 -m http.server 8766 --bind 127.0.0.1
   word: "fridge",            // 原形/词条名（词库内唯一）
   phonetic: "/frɪdʒ/",       // 音标，短语可为空字符串
   pos: "n.",                 // 词性
-  zh: "冰箱",                // 中文词义（提示与详情用）
+  zh: "冰箱",                // 中文词义（卡片与详情用）
   level: "A2",               // 分级：A2/B1/B2/C1；专项：A1/CET4/CET6/LIFE；自定义：CUSTOM
   theme: "daily",            // 可选；专项词库为 starter/daily/cet4/cet6/life，自定义为 custom:<id>
   group: "家电",             // 可选；分组名（自定义词库默认为词库名）
@@ -570,7 +568,7 @@ echo "EXIT=$?"
 - **文件选择**：实现 `onShowFileChooser`，自定义词库上传 CSV 可直接从手机文件管理器选择文件；
 - **返回键**：弹窗打开 → 关闭弹窗；学习页 / 完成页 → 回到首页；首页再按 → 退出应用；
 - **干净权限**：纯本地运行，不申请任何权限（没有 `INTERNET`）；竖屏锁定；浅色主题、状态栏与页面底色 `#F4EFE5` 一致，启动不闪白屏；
-- **包信息**：applicationId `com.mastersumcloud.learnvist`，应用名 `LearnVist`，minSdk 24（Android 7.0），targetSdk 34（Android 14），versionName `1.0.1`。
+- **包信息**：applicationId `com.mastersumcloud.learnvist`，应用名 `LearnVist`，minSdk 24（Android 7.0），targetSdk 34（Android 14），versionName `1.0.2`。
 
 ### 10.2 构建
 
@@ -585,7 +583,7 @@ echo "EXIT=$?"
 ```bash
 export ANDROID_HOME="$HOME/Library/Android/sdk"   # 按需
 ./android/build-apk.sh
-# 成功标志（最后一行）：BUILD_OK dist/LearnVist-v1.0.1.apk
+# 成功标志（最后一行）：BUILD_OK dist/LearnVist-v1.0.2.apk
 ```
 
 脚本流程：复制 5 个网页文件到 `android/build/assets/www/` → `aapt2 compile` / `aapt2 link`（资源 + Manifest + assets）→ `javac --release 8` → `d8` 生成 `classes.dex` → Python 组装 APK（`resources.arsc` 与 `classes.dex` 不压缩）→ `zipalign -p 4` → `apksigner sign`（v2 + v3）→ `apksigner verify`、`aapt2 dump badging` 自检。
@@ -605,15 +603,15 @@ export ANDROID_HOME="$HOME/Library/Android/sdk"   # 按需
 - 网页端的 `./deploy.sh` 只发布 5 个网页文件，不会动 APK；
 - 发布到 GitHub Releases（手机可直接下载安装）：
   ```bash
-  ~/.local/bin/gh release create v1.0.1 dist/LearnVist-v1.0.1.apk \
-    --title "LearnVist v1.0.1 (Android APK)" --notes "…更新说明…"
+  ~/.local/bin/gh release create v1.0.2 dist/LearnVist-v1.0.2.apk \
+    --title "LearnVist v1.0.2 (Android APK)" --notes "…更新说明…"
   ```
 
 ### 10.5 已验证 / 注意事项
 
 **已验证**
 
-- 构建与签名：`apksigner verify`（v2 + v3）通过；`zipalign -c -p 4` 通过；`aapt2 dump badging`：包名 `com.mastersumcloud.learnvist`、versionName `1.0.1`、minSdk 24、targetSdk 34、应用名 `LearnVist`、无 `uses-permission`（无 INTERNET 权限）；`resources.arsc` 与 `classes.dex` 均未压缩存储；APK 内 `assets/www/` 5 个文件与仓库逐字节一致；
+- 构建与签名：`apksigner verify`（v2 + v3）通过；`zipalign -c -p 4` 通过；`aapt2 dump badging`：包名 `com.mastersumcloud.learnvist`、versionName `1.0.2`、minSdk 24、targetSdk 34、应用名 `LearnVist`、无 `uses-permission`（无 INTERNET 权限）；`resources.arsc` 与 `classes.dex` 均未压缩存储；APK 内 `assets/www/` 5 个文件与仓库逐字节一致；
 - 逻辑测试：`GuessNative` 朗读桥新增 20 项 jsdom 集成测试（原生朗读、跳过停止、异常兜底、旧回调忽略）与原有 605 项网页测试全部通过；
 - Android 14（API 34）ATD x86_64 模拟器端到端实测（debug 包 + WebView DevTools 协议，36 项断言全过）：安装启动后页面从 `https://appassets.androidplatform.net/index.html` 加载（词库 6093、CSS 底色、视口 393×802 无横向溢出）；开始学习 → 答对 → 详情/星级/进度写入；原生 TTS 不可用时自动回调并进入下一词；硬件返回键：学习页 → 首页（保留未完成分组）、弹窗 → 关闭、首页 → 退出应用；`location.reload()` 后 `localStorage` 进度保留且「继续上次学习」；真实触摸上传弹窗可拉起系统文件选择器（ChooserActivity），取消后正常回到应用；
 - 调试包不用于分发：正式包不含 `application-debuggable`。
